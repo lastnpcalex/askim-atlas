@@ -90,3 +90,5 @@ askim-atlas analyze \
 | `web/bundle.json` | live `@mods.ver.ooo` `simcluster` MFT (229 visible, 12,335 bath · 308 `simcluster-friends`) |
 | `web/demo_cliques.json` | 3-clique + 4-bridge benchmark (`askim-atlas demo-cliques --out web/demo_cliques.json`) |
 | `web/demo_synthetic.json` | offline synthetic simcluster + bath demo (`askim-atlas demo --out web/demo_synthetic.json`) |
+
+Nodes render as circular Bluesky profile pictures (with a colour-mode ring) whenever the bundle carries avatar URLs — `ingest-*` stores `visible_avatars` from `getProfiles`; demos without avatars fall back to dots and disable the **Profile pictures (pfps)** toggle.

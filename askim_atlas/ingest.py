@@ -577,6 +577,8 @@ def _assemble_dataset(visible_dids, bath_dids, bath_is_shell, client, constellat
                        for d in visible_dids]
     bath_handles = [str((prof.get(d, {}) or {}).get("handle") or d.split(":")[-1][:16])
                     for d in bath_dids]
+    visible_avatars = [str((prof.get(d, {}) or {}).get("avatar") or "")
+                       for d in visible_dids]
 
     # ---- interactions + activity bins when hours > 0 -------------------------
     S_v = None
@@ -663,6 +665,7 @@ def _assemble_dataset(visible_dids, bath_dids, bath_is_shell, client, constellat
         "bath_dids": list(bath_dids),
         "visible_handles": visible_handles,
         "bath_handles": bath_handles,
+        "visible_avatars": visible_avatars,
         "actor_texts": actor_texts,
         "focal_index": int(focal_index),
         "meta": meta,
@@ -834,6 +837,7 @@ def save_dataset(path, dataset):
         "meta_json": np.array(json.dumps(dataset.get("meta", {}))),
         "visible_handles": np.asarray([str(x) for x in dataset.get("visible_handles", [])], dtype=str),
         "bath_handles": np.asarray([str(x) for x in dataset.get("bath_handles", [])], dtype=str),
+        "visible_avatars": np.asarray([str(x) for x in dataset.get("visible_avatars", [])], dtype=str),
         "actor_texts": np.asarray([str(x) for x in dataset.get("actor_texts", [])], dtype=str),
     }
     if dataset.get("S_v") is not None:
@@ -855,6 +859,7 @@ def load_dataset(path):
             "focal_index": int(data["focal_index"]) if "focal_index" in keys else -1,
             "visible_handles": [str(x) for x in data["visible_handles"]] if "visible_handles" in keys else [],
             "bath_handles": [str(x) for x in data["bath_handles"]] if "bath_handles" in keys else [],
+            "visible_avatars": [str(x) for x in data["visible_avatars"]] if "visible_avatars" in keys else [],
             "actor_texts": [str(x) for x in data["actor_texts"]] if "actor_texts" in keys else None,
         }
         if "S_v" in keys:

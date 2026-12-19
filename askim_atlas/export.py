@@ -51,6 +51,7 @@ def analyze_dataset(dataset, beta=1.25):
     bath_dids = [str(d) for d in (dataset.get("bath_dids") or [])]
     visible_handles = [str(h) for h in (dataset.get("visible_handles") or [])]
     bath_handles = [str(h) for h in (dataset.get("bath_handles") or [])]
+    visible_avatars = [str(a) for a in (dataset.get("visible_avatars") or [])]
     actor_texts = dataset.get("actor_texts")
     focal_index = int(dataset.get("focal_index", -1))
     meta_in = dataset.get("meta") or {}
@@ -59,6 +60,8 @@ def analyze_dataset(dataset, beta=1.25):
         visible_dids += [f"node-{i}" for i in range(len(visible_dids), n)]
     if len(visible_handles) < n:
         visible_handles += [visible_dids[i].split(":")[-1][:16] for i in range(len(visible_handles), n)]
+    if len(visible_avatars) < n:
+        visible_avatars += [""] * (n - len(visible_avatars))
     if len(bath_handles) < len(bath_dids):
         bath_handles += [bath_dids[i].split(":")[-1][:16] for i in range(len(bath_handles), len(bath_dids))]
 
@@ -120,6 +123,7 @@ def analyze_dataset(dataset, beta=1.25):
             "i": i,
             "did": visible_dids[i],
             "handle": visible_handles[i],
+            "avatar": visible_avatars[i],
             "role": int(roles[i]),
             "role_name": ROLE_NAMES[int(roles[i])],
             "g_abs": _num(abs(g_pull[i])),

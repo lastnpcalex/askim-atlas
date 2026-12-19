@@ -108,6 +108,8 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
 .toggle input { margin: 2px 0 0; accent-color: var(--accent); }
 .toggle.off { opacity: .45; }
 .toggle b { color: var(--text); font-weight: 500; }
+.insp-avatar { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; float: left; margin: 0 8px 4px 0; background: #0a0f16; }
+.tt-avatar { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; float: left; margin: 0 7px 3px 0; background: #0a0f16; }
 
 /* ---------- stage ---------- */
 .stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 8px; }
@@ -245,6 +247,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
       <label class="toggle"><input type="checkbox" id="ghostToggle"> <span><b>Ghost Mutuals / Live Drivers</b></span></label>
       <label class="toggle"><input type="checkbox" id="edgeToggle" checked> <span>Coupling edges (top |J|)</span></label>
       <label class="toggle" id="declutterRow"><input type="checkbox" id="declutterToggle"> <span>Mutual-PCA tethered declutter</span></label>
+      <label class="toggle off" id="avatarRow"><input type="checkbox" id="avatarToggle" disabled> <span>Profile pictures (pfps)</span></label>
     </section>
   </aside>
 
@@ -415,6 +418,8 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
     ghosts: false,
     edges: true,
     declutter: false,
+    avatars: false,
+    hasAvatars: false,
     hover: -1,
     selected: -1,
     mouse: { x: 0, y: 0 },
@@ -425,6 +430,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
   };
   var vals = {};          // typed arrays for fast colour modes
   var radii = null;
+  var avatarRadii = null, avatarThumbs = null;
   var edgeList = [], currentList = [], ghostList = [], liveList = [];
   var screen = { x: null, y: null, bx: null, by: null }; // display coords + base coords
   var geom = null;        // { W, H, pad, xmin, xmax, ymin, ymax }
@@ -457,10 +463,80 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
     vals.aMin = ar[0]; vals.aMax = ar[1];
 
     radii = new Float32Array(N);
+    avatarRadii = new Float32Array(N);
     for (var k = 0; k < N; k++) {
       var t = (vals.a_open[k] - vals.aMin) / Math.max(1e-9, vals.aMax - vals.aMin);
       radii[k] = 3.6 + 3.8 * clamp(t, 0, 1);
+      avatarRadii[k] = 7.0 + 4.0 * clamp(t, 0, 1);
     }
+  }
+
+  function avatarUrlAt(i) {
+    var u = nodes[i] && nodes[i].avatar;
+    return (typeof u === 'string') ? u : '';
+  }
+
+  var avatarEpoch = 0;
+
+  function avatarThumbFromImage(img) {
+    var size = 64;
+    var c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    var cc = c.getContext('2d');
+    var m = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
+    if (!m) return null;
+    var sx0 = ((img.naturalWidth || img.width) - m) / 2;
+    var sy0 = ((img.naturalHeight || img.height) - m) / 2;
+    cc.save();
+    cc.beginPath();
+    cc.arc(size / 2, size / 2, size / 2 - 0.5, 0, 6.283185307);
+    cc.closePath();
+    cc.clip();
+    cc.drawImage(img, sx0, sy0, m, m, 0, 0, size, size);
+    cc.restore();
+    return c;
+  }
+
+  // 64x64 circular-cropped thumbnails for avatar mode; loaded once per bundle
+  // with a small concurrency window so the CDN does not rate-limit the burst.
+  function loadAvatarThumbs() {
+    avatarThumbs = new Array(N).fill(null);
+    var tasks = [];
+    for (var i = 0; i < N; i++) {
+      var url = avatarUrlAt(i);
+      if (url) tasks.push([i, url]);
+    }
+    var active = 0;
+    var epoch = ++avatarEpoch;
+    function pump() {
+      if (epoch !== avatarEpoch) return;
+      while (active < 6 && tasks.length) {
+        var task = tasks.shift();
+        (function (idx, u) {
+          active++;
+          var img = new Image();
+          img.onload = function () {
+            active--;
+            if (epoch !== avatarEpoch) return;
+            try { avatarThumbs[idx] = avatarThumbFromImage(img); }
+            catch (e) { avatarThumbs[idx] = null; }
+            pump();
+          };
+          img.onerror = function () {
+            active--;
+            if (epoch !== avatarEpoch) return;
+            avatarThumbs[idx] = null;
+            pump();
+          };
+          img.src = u;
+        })(task[0], task[1]);
+      }
+    }
+    pump();
+  }
+
+  function radiusAt(i) {
+    return (state.avatars && avatarRadii) ? avatarRadii[i] : radii[i];
   }
 
   function buildSim() {
@@ -798,16 +874,27 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
     // --- nodes ---------------------------------------------------------------
     for (var i = 0; i < N; i++) {
       var info = nodeColorInfo(i, t);
-      var r = radii[i];
+      var r = radiusAt(i);
       if (i === state.hover) r += 1.8;
-      ctx.beginPath();
-      ctx.arc(sx[i], sy[i], r, 0, 6.283185307);
-      ctx.fillStyle = rgbStr(info.color, info.alpha);
-      ctx.fill();
-      if (r > 4.5 && i !== state.hover) {
-        ctx.lineWidth = 0.6;
-        ctx.strokeStyle = 'rgba(4,8,14,0.55)';
+      var thumb = (state.avatars && avatarThumbs) ? avatarThumbs[i] : null;
+      if (thumb) {
+        // circular-cropped profile picture + colour-mode ring
+        ctx.drawImage(thumb, sx[i] - r, sy[i] - r, 2 * r, 2 * r);
+        ctx.beginPath();
+        ctx.arc(sx[i], sy[i], r, 0, 6.283185307);
+        ctx.strokeStyle = rgbStr(info.color, info.alpha);
+        ctx.lineWidth = Math.max(1.6, r * 0.2);
         ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.arc(sx[i], sy[i], r, 0, 6.283185307);
+        ctx.fillStyle = rgbStr(info.color, info.alpha);
+        ctx.fill();
+        if (r > 4.5 && i !== state.hover) {
+          ctx.lineWidth = 0.6;
+          ctx.strokeStyle = 'rgba(4,8,14,0.55)';
+          ctx.stroke();
+        }
       }
       // clamped ring
       if (sim.clamp[i] !== 0) {
@@ -839,7 +926,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
   }
 
   function ringAt(c, i, color, lw, extra) {
-    var r = radii[i] + extra;
+    var r = radiusAt(i) + extra;
     c.beginPath();
     c.arc(screen.x[i], screen.y[i], r, 0, 6.283185307);
     c.strokeStyle = color;
@@ -1072,7 +1159,8 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
       ['Hodge φ', fmt(n.hodge_phi, 3)],
       ['Curl energy', fmt(n.curl_energy, 3)]
     ];
-    var html = '<div class="insp-h">' + esc(n.handle || ('node ' + i)) + '</div>' +
+    var avImg = (typeof n.avatar === 'string' && n.avatar) ? '<img class="insp-avatar" alt="" src="' + esc(n.avatar) + '">' : '';
+    var html = avImg + '<div class="insp-h">' + esc(n.handle || ('node ' + i)) + '</div>' +
       '<div class="insp-role" style="color:' + (ROLE_COLORS[role] || '#94a0bb') + '">' + esc(roleName) + '</div>' +
       '<div class="insp-did">' + esc(n.did || '') + '</div>' +
       '<div class="kv">';
@@ -1089,7 +1177,8 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
     if (i < 0 || i >= N) { tooltip.hidden = true; return; }
     var n = nodes[i];
     var role = n.role | 0;
-    tooltip.innerHTML =
+    var ttAv = (typeof n.avatar === 'string' && n.avatar) ? '<img class="tt-avatar" alt="" src="' + esc(n.avatar) + '">' : '';
+    tooltip.innerHTML = ttAv +
       '<div class="tt-h">' + esc(n.handle || ('node ' + i)) + '</div>' +
       '<div class="tt-role" style="color:' + (ROLE_COLORS[role] || '#94a0bb') + '">' + esc(n.role_name || ROLE_NAMES[role] || '') + '</div>' +
       '<div class="tt-grid">' +
@@ -1239,7 +1328,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
     for (var i = 0; i < N; i++) {
       var dx = screen.x[i] - mx, dy = screen.y[i] - my;
       var d2 = dx * dx + dy * dy;
-      var lim = radii[i] + 6;
+      var lim = radiusAt(i) + 6;
       if (d2 <= lim * lim && d2 < bestD) { bestD = d2; best = i; }
     }
     return best;
@@ -1338,6 +1427,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
       state.declutter = this.checked;
       computeLayout();
     });
+    $('avatarToggle').addEventListener('change', function () { state.avatars = this.checked; });
 
     $('resetBtn').addEventListener('click', resetQuench);
 
@@ -1431,6 +1521,17 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
 
     buildDerived();
 
+    // avatar (pfp) mode: on by default whenever the bundle carries avatars
+    var hasAvatars = false;
+    for (var avI = 0; avI < N; avI++) { if (avatarUrlAt(avI)) { hasAvatars = true; break; } }
+    state.hasAvatars = hasAvatars;
+    var avToggle = $('avatarToggle');
+    var avRow = $('avatarRow');
+    if (avToggle) { avToggle.disabled = !hasAvatars; avToggle.checked = hasAvatars; }
+    if (avRow) avRow.classList.toggle('off', !hasAvatars);
+    state.avatars = hasAvatars;
+    loadAvatarThumbs();
+
     var betas = (b.annealing && b.annealing.betas) || [];
     state.betaIdx = betas.length ? nearestIndex(betas, +(b.meta && b.meta.beta !== undefined ? b.meta.beta : 1.15)) : 0;
     state.beta = betas.length ? betas[state.betaIdx] : 1.15;
@@ -1468,6 +1569,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
       state: state,
       get bundle() { return bundle; },
       get sim() { return sim; },
+      get avatarThumbs() { return avatarThumbs; },
       loadBundle: loadBundle,
       setPlane: setPlane,
       setColorMode: setColorMode,
