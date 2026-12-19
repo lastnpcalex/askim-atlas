@@ -52,7 +52,7 @@ askim-atlas serve --dir web --port 8000
 askim-atlas ingest-labeler \
   --labeler mods.ver.ooo \
   --visible-label simcluster \
-  --shell-label simfriends \
+  --shell-label simcluster-friends \
   --hours 168 \
   --out data/ver_simcluster.npz
 
@@ -80,3 +80,13 @@ askim-atlas analyze \
 ### 3. Deploy Static Viewer (wisp.place / GitHub Pages)
 
 `web/` contains only static `index.html` and `bundle.json`—publish `web/` directly to any static host or ATProto wisp.place site with zero server runtime.
+
+### Bundles & deep links
+
+`web/index.html` loads `./bundle.json` by default, accepts `?bundle=<file>` (e.g. `?bundle=demo_cliques.json`), and — when `web/bundles.json` exists — shows a dataset picker. All paths are relative, so `/askim-atlas/` on GitHub Pages works.
+
+| Bundle | Content |
+|---|---|
+| `web/bundle.json` | live `@mods.ver.ooo` `simcluster` MFT (229 visible, 12,335 bath · 308 `simcluster-friends`) |
+| `web/demo_cliques.json` | 3-clique + 4-bridge benchmark (`askim-atlas demo-cliques --out web/demo_cliques.json`) |
+| `web/demo_synthetic.json` | offline synthetic simcluster + bath demo (`askim-atlas demo --out web/demo_synthetic.json`) |
