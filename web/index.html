@@ -110,6 +110,10 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
 .toggle b { color: var(--text); font-weight: 500; }
 .insp-avatar { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; float: left; margin: 0 8px 4px 0; background: #0a0f16; }
 .tt-avatar { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; float: left; margin: 0 7px 3px 0; background: #0a0f16; }
+.toggle-row { display: flex; align-items: flex-start; gap: 3px; }
+.toggle-row > .toggle { flex: 1 1 auto; }
+.qterm { cursor: help; border-bottom: 1px dotted var(--line-2); }
+.qterm:hover { color: var(--text); border-bottom-color: var(--accent); }
 
 /* ---------- stage ---------- */
 .stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 8px; }
@@ -271,7 +275,10 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
       <h2>Overlays <button class="qmark" type="button" data-explain="overlays" aria-label="About the overlays" aria-expanded="false">?</button></h2>
       <label class="toggle"><input type="checkbox" id="bathToggle" checked> <span><b>Include external bath drive</b> (h<sub>bath</sub>)</span></label>
       <label class="toggle"><input type="checkbox" id="currentToggle"> <span><b>Animated antisymmetric currents</b> J⁻</span></label>
-      <label class="toggle"><input type="checkbox" id="ghostToggle"> <span><b>Ghost Mutuals / Live Drivers</b></span></label>
+      <div class="toggle-row">
+        <label class="toggle"><input type="checkbox" id="ghostToggle"> <span><b>Ghost Mutuals / Live Drivers</b></span></label>
+        <button class="qmark" type="button" data-explain="ghost" aria-label="What are Ghost Mutuals and Live Drivers?" aria-expanded="false">?</button>
+      </div>
       <label class="toggle"><input type="checkbox" id="edgeToggle" checked> <span>Coupling edges (top |J|)</span></label>
       <label class="toggle" id="declutterRow"><input type="checkbox" id="declutterToggle"> <span>Mutual-PCA tethered declutter</span></label>
       <label class="toggle off" id="avatarRow"><input type="checkbox" id="avatarToggle" disabled> <span>Profile pictures (pfps)</span></label>
@@ -284,7 +291,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
         <input id="search" type="search" placeholder="Search handle… (e.g. sim042)" autocomplete="off" spellcheck="false">
         <div id="searchResults" hidden></div>
       </div>
-      <p class="hint">Click node = clamp <b>+1</b> · Shift+Click = clamp <b>−1</b> · click again to release · hover for detail</p>
+      <p class="hint">Click node = clamp <b>+1</b> · Shift+Click = clamp <b>−1</b> · click again to release · hover for detail <button class="qmark" type="button" data-explain="quench" aria-label="About the kinetic quench sandbox" aria-expanded="false">?</button></p>
       <button class="btn" id="resetBtn" type="button">Reset quench</button>
     </div>
     <div class="canvaswrap" id="canvasWrap">
@@ -486,6 +493,70 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
       title: 'Field notes',
       html: '<p>The four lines are the Gaussian mean-field fixed point, the variance Δ, the Stein-lemma Onsager Jacobian T<sub>ij</sub> = β a<sub>i</sub> J<sub>ij</sub> + 2β² c<sub>i</sub> J<sub>ij</sub>² m<sub>j</sub>, and the susceptibility resolvent χ<sup>MF</sup> = (I − T)⁻¹ diag(β a).</p>' +
         '<p>J[i,j] is causal pull from j into i (row receiver, column driver). The full plain-English guide is SCIENCE_FOR_HUMANS.md in the repository.</p>'
+    },
+    ghost: {
+      title: 'Ghost Mutuals / Live Drivers',
+      html: '<p>These edges come from the dynamical fit. For every visible node we regress its hourly activity S(t) on the previous hour of its structural neighbours (graph-masked ridge, ridge = 0.05) and add the platform-wide common mode as an extra regressor, so "everyone posts at noon" is not read as influence.</p>' +
+        '<p>The fitted couplings are rescaled to the same βc = 1 footing as J<sub>quench</sub>, then ΔJ = J<sub>dyn</sub> − J<sub>quench</sub> compares what the follow graph predicts with what the timelines actually do.</p>' +
+        '<p><b>Ghost Mutuals</b>: mutual-follow pairs (A[i,j] &gt; 0 and A[j,i] &gt; 0) whose ΔJ is most negative (top 60). The follow is reciprocated, but almost no activity passes between them in the window: dead or decorative mutuality.</p>' +
+        '<p><b>Live Drivers</b>: ordered pairs with the largest positive ΔJ (top 60, only &gt; 0). The source leads the receiver&#39;s next-hour activity more than the follow structure alone would predict.</p>' +
+        '<p>Violet dashed arcs = ghost mutuals; amber arcs = live drivers. They need the 168 h activity bins; bundles without S<sub>v</sub> (for example demo_cliques) have none.</p>'
+    },
+    quench: {
+      title: 'Kinetic quench sandbox',
+      html: '<p>Click a node to clamp its spin to +1, Shift+Click to clamp it to −1, and click again to release it. Clamped nodes stay fixed while their neighbours relax under the Gaussian mean-field update (3 iterations per frame, about 60 fps).</p>' +
+        '<p>The round ring shows a clamp (white = +1, cyan = −1). Turn the external bath off to see the ripple shrink. Reset quench releases every clamp and restores m_open.</p>'
+    },
+    frustration: {
+      title: 'Frustration Φ',
+      html: '<p>Φ = √Δ / (|g| + √Δ) in [0, 1). Near 0 the incoming feed is coherent; near 1 the pulls cancel in the mean while the variance stays high (a multi-scene bridge).</p>' +
+        '<p>On the vector-spin state at the operating β, Δ is σ_vec: thermal spread plus directional cancellation between scenes. A node needs Φ ≥ 0.60 and volatility ≥ the median to be classified as a Frustrated Broker.</p>'
+    },
+    echo: {
+      title: 'Echo return / Echo ratio',
+      html: '<p>Echo return = χ<sub>ii</sub> − β a<sub>i</sub>: the part of a node&#39;s response to a nudge that comes back through paths of length two or more in the mutual graph. On a DAG it is exactly zero.</p>' +
+        '<p>Echo ratio = χ<sub>ii</sub> / (β a<sub>i</sub>). 1.000 means no echo; 1.650 would mean 65 percent extra self-amplification from the neighbourhood.</p>'
+    },
+    reach: {
+      title: 'Reach out / Receptivity in',
+      html: '<p>Reach out = Σ<sub>i≠j</sub> |χ<sub>ij</sub>|: how much a nudge to this node shifts every other node through the susceptibility resolvent (Stein-lemma Onsager Jacobian T).</p>' +
+        '<p>Receptivity in = Σ<sub>j</sub> |χ<sub>ij</sub>|: how strongly this node responds to nudges elsewhere. Above β ≈ 1 saturated core hubs lose reach while unsaturated boundary accounts gain it.</p>'
+    },
+    g: {
+      title: 'Mean pull |g|',
+      html: '<p>Length of the local field vector the neighbours exert: |(J M)<sub>i</sub>| on the D = 16 vMF state at the operating β. High |g| means the incoming timeline pulls consistently in one direction.</p>'
+    },
+    vol: {
+      title: 'Feed volatility √Δ',
+      html: '<p>Width of the incoming field: σ<sub>vec</sub> = sqrt(Σ<sub>j</sub> J<sub>ij</sub>² (1 − q<sub>j</sub>²) + max((J q)<sub>i</sub>² − |(J M)<sub>i</sub>|², 0)). The first term is thermal variance, the second is directional cancellation between scenes.</p>'
+    },
+    a: {
+      title: 'Responsiveness a',
+      html: '<p>Derivative of the Gaussian mean-field response with respect to the local field, a = E[sech²]. Near 1 the node is unsaturated and any small nudge moves it; near 0 it is saturated and pinned.</p>'
+    },
+    m: {
+      title: 'Open magnetization m',
+      html: '<p>The scalar Gaussian mean-field spin at the operating β with the external bath included (m_open). It is the fixed point of m<sub>i</sub> = E<sub>z</sub>[tanh(β(h<sub>i</sub> + Σ<sub>j</sub> J<sub>ij</sub> m<sub>j</sub>) + β √Δ<sub>i</sub> z)].</p>'
+    },
+    m_live: {
+      title: 'Live spin m(t)',
+      html: '<p>The kinetic quench value. It starts from m_open and is updated 3 times per frame by the Gaussian mean-field iteration; clamped nodes are held at their clamp value.</p>'
+    },
+    bath_ratio: {
+      title: 'Bath ratio',
+      html: '<p>Share of a node&#39;s incoming coupling that comes from external bath accounts (A_VH) rather than from visible accounts.</p>'
+    },
+    h_bath: {
+      title: 'h_bath',
+      html: '<p>The external bath field: bath accounts followed by this node, weighted 1.0 for shell accounts and 0.5 for others, scaled so the 95th percentile maps to 0.35.</p>'
+    },
+    hodge: {
+      title: 'Hodge φ',
+      html: '<p>Node potential from the weighted Helmholtz-Hodge decomposition of the antisymmetric flow. High φ marks net drivers (broadcasters, agenda setters); low φ marks net receivers (sinks).</p>'
+    },
+    curl: {
+      title: 'Curl energy',
+      html: '<p>Weighted curl: the part of the antisymmetric flow that cannot be written as a potential difference. High curl means the node sits in non-reciprocal cycles (A to B to C to A).</p>'
     }
   };
 
@@ -1229,20 +1300,20 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
     var role = n.role | 0;
     var roleName = n.role_name || ROLE_NAMES[role] || '—';
     var rows = [
-      ['Mean pull |g|', fmt(n.g_abs, 3)],
-      ['Feed volatility √Δ', fmt(n.volatility, 3)],
-      ['Frustration Φ', fmt(n.frustration, 3)],
-      ['Responsiveness a', fmt(n.a_open, 3)],
-      ['Open magnetization m', fmt(n.m_open, 3)],
-      ['Live spin m(t)', fmt(sim ? sim.m[i] : n.m_open, 3)],
-      ['Reach out', fmt(n.reach_out, 3)],
-      ['Receptivity in', fmt(n.receptivity_in, 3)],
-      ['Echo return', fmt(n.echo_return, 4)],
-      ['Echo ratio', fmt(n.echo_ratio, 3) + '×'],
-      ['Bath ratio', fmt(n.bath_ratio, 3)],
-      ['h_bath', fmt(n.h_bath, 3)],
-      ['Hodge φ', fmt(n.hodge_phi, 3)],
-      ['Curl energy', fmt(n.curl_energy, 3)]
+      ['Mean pull |g|', fmt(n.g_abs, 3), 'g'],
+      ['Feed volatility √Δ', fmt(n.volatility, 3), 'vol'],
+      ['Frustration Φ', fmt(n.frustration, 3), 'frustration'],
+      ['Responsiveness a', fmt(n.a_open, 3), 'a'],
+      ['Open magnetization m', fmt(n.m_open, 3), 'm'],
+      ['Live spin m(t)', fmt(sim ? sim.m[i] : n.m_open, 3), 'm_live'],
+      ['Reach out', fmt(n.reach_out, 3), 'reach'],
+      ['Receptivity in', fmt(n.receptivity_in, 3), 'reach'],
+      ['Echo return', fmt(n.echo_return, 4), 'echo'],
+      ['Echo ratio', fmt(n.echo_ratio, 3) + '×', 'echo'],
+      ['Bath ratio', fmt(n.bath_ratio, 3), 'bath_ratio'],
+      ['h_bath', fmt(n.h_bath, 3), 'h_bath'],
+      ['Hodge φ', fmt(n.hodge_phi, 3), 'hodge'],
+      ['Curl energy', fmt(n.curl_energy, 3), 'curl']
     ];
     var avImg = (typeof n.avatar === 'string' && n.avatar) ? '<img class="insp-avatar" alt="" src="' + esc(n.avatar) + '">' : '';
     var html = avImg + '<div class="insp-h">' + esc(n.handle || ('node ' + i)) + '</div>' +
@@ -1250,7 +1321,10 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
       '<div class="insp-did">' + esc(n.did || '') + '</div>' +
       '<div class="kv">';
     for (var k = 0; k < rows.length; k++) {
-      html += '<span>' + esc(rows[k][0]) + '</span><b>' + esc(rows[k][1]) + '</b>';
+      var label = esc(rows[k][0]);
+      if (rows[k][2]) label = '<span class="qterm" data-explain="' + esc(rows[k][2]) + '">' + label + '</span>';
+      else label = '<span>' + label + '</span>';
+      html += label + '<b>' + esc(rows[k][1]) + '</b>';
     }
     html += '</div><div class="insp-note">' + esc(ROLE_BLURB[role] || '') + '</div>';
     el.innerHTML = html;
@@ -1527,28 +1601,44 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
   }
 
   function wireExplainers() {
-    var btns = document.querySelectorAll('.qmark');
-    Array.prototype.forEach.call(btns, function (btn) {
-      btn.addEventListener('mouseenter', function () { clearTimeout(explainTimer); showExplain(btn); });
-      btn.addEventListener('mouseleave', function () { explainTimer = setTimeout(closeExplain, 180); });
-      btn.addEventListener('focus', function () { showExplain(btn); });
-      btn.addEventListener('blur', function () { explainTimer = setTimeout(closeExplain, 120); });
-      btn.addEventListener('click', function (ev) {
-        ev.stopPropagation();
-        if (explainOwner === btn && !$('explainPop').hidden) closeExplain(); else showExplain(btn);
-      });
-    });
     var pop = $('explainPop');
+    // Event delegation: any [data-explain] element (static [?] marks and the
+    // Inspector metric labels re-rendered on every hover) gets a rollover.
+    document.addEventListener('mouseover', function (ev) {
+      var el = ev.target && ev.target.closest ? ev.target.closest('[data-explain]') : null;
+      if (!el) return;
+      clearTimeout(explainTimer);
+      showExplain(el);
+    });
+    document.addEventListener('mouseout', function (ev) {
+      var el = ev.target && ev.target.closest ? ev.target.closest('[data-explain]') : null;
+      if (!el) return;
+      if (ev.relatedTarget && el.contains(ev.relatedTarget)) return;
+      explainTimer = setTimeout(closeExplain, 180);
+    });
+    document.addEventListener('focusin', function (ev) {
+      var el = ev.target && ev.target.closest ? ev.target.closest('.qmark') : null;
+      if (el) { clearTimeout(explainTimer); showExplain(el); }
+    });
+    document.addEventListener('focusout', function (ev) {
+      var el = ev.target && ev.target.closest ? ev.target.closest('.qmark') : null;
+      if (el) explainTimer = setTimeout(closeExplain, 120);
+    });
+    document.addEventListener('click', function (ev) {
+      var q = ev.target && ev.target.closest ? ev.target.closest('.qmark') : null;
+      if (q) {
+        if (explainOwner === q && pop && !pop.hidden) closeExplain(); else showExplain(q);
+        return;
+      }
+      if (!pop || pop.hidden) return;
+      if (pop.contains(ev.target)) return;
+      closeExplain();
+    });
     if (pop) {
       pop.addEventListener('mouseenter', function () { clearTimeout(explainTimer); });
       pop.addEventListener('mouseleave', function () { explainTimer = setTimeout(closeExplain, 180); });
     }
     document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') closeExplain(); });
-    document.addEventListener('click', function (ev) {
-      if (!pop || pop.hidden) return;
-      if (pop.contains(ev.target)) return;
-      closeExplain();
-    });
     window.addEventListener('scroll', function () { if (explainOwner) closeExplain(); }, true);
   }
 
