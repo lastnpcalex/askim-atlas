@@ -158,6 +158,32 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
 .tooltip .tt-grid b { font-family: var(--mono); font-weight: 500; color: var(--text); text-align: right; }
 .tooltip .tt-note { margin-top: 6px; color: var(--muted); font-size: 10.5px; line-height: 1.35; }
 
+/* ---------- [?] explainer rollover ---------- */
+.qmark {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 15px; height: 15px; margin-left: 5px; padding: 0;
+  border: 1px solid var(--line-2); border-radius: 50%;
+  background: transparent; color: var(--muted);
+  font: 600 10px var(--mono); line-height: 1; letter-spacing: 0;
+  text-transform: none; cursor: help; vertical-align: middle;
+}
+.qmark:hover, .qmark:focus-visible, .qmark[aria-expanded="true"] {
+  color: #06121f; background: var(--accent); border-color: var(--accent); outline: none;
+}
+.qmark.lg { width: 18px; height: 18px; font-size: 11.5px; margin-left: 2px; }
+.explain-pop {
+  position: fixed; z-index: 70; width: 348px; max-width: calc(100vw - 20px);
+  background: rgba(10,15,24,.98); border: 1px solid var(--line-2); border-radius: 6px;
+  padding: 10px 12px; font-size: 11.5px; line-height: 1.45; color: var(--muted);
+  box-shadow: 0 8px 24px rgba(0,0,0,.5);
+}
+.explain-pop[hidden] { display: none; }
+.explain-pop h3 { margin: 0 0 5px; font-size: 12px; color: var(--text); font-weight: 600; }
+.explain-pop p { margin: 0 0 6px; }
+.explain-pop p:last-child { margin-bottom: 0; }
+.explain-pop b { color: var(--text); font-weight: 500; }
+.explain-pop code { font-family: var(--mono); font-size: 10.5px; color: var(--text); }
+
 .statusbar {
   flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 14px;
   font-family: var(--mono); font-size: 11px; color: var(--muted);
@@ -210,6 +236,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
     <h1>askim-atlas</h1>
     <p>Quenched &amp; Kinetic Mean-Field Theory microscope for Bluesky / ATProto networks</p>
   </div>
+  <button class="qmark lg" id="helpBtn" type="button" data-explain="intro" aria-label="Explainer: how to read this page" aria-expanded="false">?</button>
   <label id="bundlePick" class="bundle-pick" hidden>
     <span>dataset</span>
     <select id="bundleSelect" aria-label="Choose dataset"></select>
@@ -220,17 +247,17 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
 <main class="layout">
   <aside class="panel left">
     <section>
-      <h2>Coordinate plane</h2>
+      <h2>Coordinate plane <button class="qmark" type="button" data-explain="plane" aria-label="About the coordinate planes" aria-expanded="false">?</button></h2>
       <div id="planeButtons" class="seg"></div>
       <p id="planeHint" class="hint"></p>
     </section>
     <section>
-      <h2>Node colour</h2>
+      <h2>Node colour <button class="qmark" type="button" data-explain="colour" aria-label="About the node colour modes" aria-expanded="false">?</button></h2>
       <div id="colorButtons" class="seg two"></div>
       <div id="legend" class="legend"></div>
     </section>
     <section>
-      <h2>Superparamagnetic β-annealing</h2>
+      <h2>Superparamagnetic β-annealing <button class="qmark" type="button" data-explain="beta" aria-label="About beta annealing" aria-expanded="false">?</button></h2>
       <canvas id="spark" aria-label="chi_coll(beta) sparkline"></canvas>
       <input id="betaSlider" type="range" min="0" max="24" step="1" value="0" aria-label="beta slider">
       <div class="beta-row">
@@ -241,7 +268,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
       <p class="hint">Scrub inverse temperature β across the χ<sub>coll</sub> peaks: communities nucleate, split and melt without anyone choosing k.</p>
     </section>
     <section>
-      <h2>Overlays</h2>
+      <h2>Overlays <button class="qmark" type="button" data-explain="overlays" aria-label="About the overlays" aria-expanded="false">?</button></h2>
       <label class="toggle"><input type="checkbox" id="bathToggle" checked> <span><b>Include external bath drive</b> (h<sub>bath</sub>)</span></label>
       <label class="toggle"><input type="checkbox" id="currentToggle"> <span><b>Animated antisymmetric currents</b> J⁻</span></label>
       <label class="toggle"><input type="checkbox" id="ghostToggle"> <span><b>Ghost Mutuals / Live Drivers</b></span></label>
@@ -269,11 +296,11 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
 
   <aside class="panel right">
     <section>
-      <h2>Inspector</h2>
+      <h2>Inspector <button class="qmark" type="button" data-explain="inspector" aria-label="About the inspector" aria-expanded="false">?</button></h2>
       <div id="inspectorBody"><div class="insp-empty">Hover a node — or search a handle — to read its thermodynamic state.</div></div>
     </section>
     <section>
-      <h2>External bath</h2>
+      <h2>External bath <button class="qmark" type="button" data-explain="bath" aria-label="About the external bath" aria-expanded="false">?</button></h2>
       <div class="kv">
         <span>R<sub>endo</sub> (bundle)</span><b id="rendoVal">—</b>
         <span>live ‖m‖ / ‖m₀‖</span><b id="liveNorm">—</b>
@@ -282,7 +309,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
       <div id="bathHubs" class="hubs"></div>
     </section>
     <section>
-      <h2>Field notes</h2>
+      <h2>Field notes <button class="qmark" type="button" data-explain="fields" aria-label="About the field notes" aria-expanded="false">?</button></h2>
       <div class="formula">
         m<sub>i</sub> = E<sub>z</sub>[ tanh( β (h<sub>i</sub> + Σ<sub>j</sub> J<sub>ij</sub> m<sub>j</sub>) + β √Δ<sub>i</sub> z ) ]<br>
         Δ<sub>i</sub> = Σ<sub>j</sub> J<sub>ij</sub>² (1 − m<sub>j</sub>²)<br>
@@ -293,6 +320,8 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
     </section>
   </aside>
 </main>
+
+<div id="explainPop" class="explain-pop" role="tooltip" hidden></div>
 
 <div id="bootError" class="boot-error" hidden>
   <div class="box">
@@ -403,6 +432,62 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
               1.154405394739968, 2.366759410734541, 3.750439717725742];
   var GH_W = [0.000548268855972, 0.030757123967586, 0.240123178293125, 0.457142857142857,
               0.240123178293125, 0.030757123967586, 0.000548268855972];
+
+  // Plain-language explainer rollovers behind the [?] marks.
+  var HELP = {
+    intro: {
+      title: 'How to read this explorer',
+      html: '<p>Each node is one visible account in the loaded bundle. Its position comes from the selected coordinate plane and its colour from the selected node colour mode.</p>' +
+        '<p>Hover a node for its numbers and role. Click clamps it to +1 (Shift+Click clamps to −1) and the Gaussian mean-field model relaxes around the clamp. Click it again to release it.</p>' +
+        '<p>β is inverse temperature. Below β ≈ 1 the network is a paramagnetic gas; above the critical β the vMF superparamagnetic annealing groups accounts into domains without anyone choosing k.</p>' +
+        '<p>The dataset picker (top left) switches bundles. Add <code>?bundle=demo_cliques.json</code> to the URL to link one directly.</p>'
+    },
+    plane: {
+      title: 'Coordinate plane',
+      html: '<p>The same accounts plotted five ways:</p>' +
+        '<p><b>Field · Volatility</b> (default): x = mean pull |g|, y = feed volatility √Δ.</p>' +
+        '<p><b>Reach · Echo</b>: x = thermodynamic reach, y = echo return.</p>' +
+        '<p><b>Hodge φ · Curl</b>: hierarchy potential against cyclic flow.</p>' +
+        '<p><b>Magnetic Laplacian</b>: U(1) eigenmode phase (q = 0.15).</p>' +
+        '<p><b>Mutual-PCA</b>: the conventional rank-2 baseline.</p>' +
+        '<p>Each plane scales its own axes to the 1st to 99th percentile plus padding, so outliers do not squash the cloud.</p>'
+    },
+    colour: {
+      title: 'Node colour',
+      html: '<p><b>Role</b> follows the 4-role taxonomy: Frozen Core, Critical Amplifier, Frustrated Broker, Paramagnetic Independent.</p>' +
+        '<p><b>Live spin m(t)</b> shows the kinetic quench state. <b>Domain (β)</b> colours nodes by their superparamagnetic domain at the slider value; grey is unaligned gas.</p>' +
+        '<p><b>Frustration Φ</b> and <b>Bath ratio</b> are continuous ramps over the observed range (see the legend below the buttons).</p>' +
+        '<p>When profile pictures are on, the ring around each avatar carries the active colour mode.</p>'
+    },
+    beta: {
+      title: 'Superparamagnetic β-annealing',
+      html: '<p>The sparkline is the collective susceptibility χ<sub>coll</sub>(β) = dQ/dβ. Peaks are natural phase transitions where domains nucleate; the dashed line is the overlap order parameter Q(β).</p>' +
+        '<p>Click the sparkline or a critical β chip to jump there. The slider also sets the temperature of the live quench simulation.</p>'
+    },
+    overlays: {
+      title: 'Overlays',
+      html: '<p><b>External bath drive</b>: include the measured h<sub>bath</sub> pull from the bath columns. Turn it off to see how much coherence survives on internal ties alone (R<sub>endo</sub>).</p>' +
+        '<p><b>Animated antisymmetric currents</b>: particles along the strongest antisymmetric couplings J⁻.</p>' +
+        '<p><b>Ghost Mutuals / Live Drivers</b>: top anomalous edges from the circadian-detrended dynamical regression.</p>' +
+        '<p><b>Coupling edges</b>: faint lines for the top |J| pairs. <b>Mutual-PCA declutter</b>: fan overlapping points apart with tethers to the original position.</p>' +
+        '<p><b>Profile pictures</b>: circular Bluesky avatars, enabled when the bundle carries avatar URLs.</p>'
+    },
+    inspector: {
+      title: 'Inspector',
+      html: '<p>Hover a node or search a handle to read its state: mean pull |g|, feed volatility √Δ, frustration Φ = √Δ / (|g| + √Δ), responsiveness a, open magnetization m, reach out, receptivity in, echo return χ<sub>ii</sub> − βa<sub>i</sub>, echo ratio, bath ratio, h<sub>bath</sub>, Hodge φ and curl energy.</p>' +
+        '<p>The note under the numbers is the plain-English role description.</p>'
+    },
+    bath: {
+      title: 'External bath',
+      html: '<p>R<sub>endo</sub> = ‖m<sub>isolated</sub>‖ / ‖m<sub>open</sub>‖: the share of the open-system ordering that survives once the external bath is switched off.</p>' +
+        '<p>The list shows the largest external bath hubs: accounts outside the visible set that the visible accounts follow. A shell hub carries the simcluster-friends label.</p>'
+    },
+    fields: {
+      title: 'Field notes',
+      html: '<p>The four lines are the Gaussian mean-field fixed point, the variance Δ, the Stein-lemma Onsager Jacobian T<sub>ij</sub> = β a<sub>i</sub> J<sub>ij</sub> + 2β² c<sub>i</sub> J<sub>ij</sub>² m<sub>j</sub>, and the susceptibility resolvent χ<sup>MF</sup> = (I − T)⁻¹ diag(β a).</p>' +
+        '<p>J[i,j] is causal pull from j into i (row receiver, column driver). The full plain-English guide is SCIENCE_FOR_HUMANS.md in the repository.</p>'
+    }
+  };
 
   // ------------------------------------------------------------------- state
   var bundle = null, nodes = [], N = 0;
@@ -1407,6 +1492,66 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
     box.hidden = false;
   }
 
+  var explainOwner = null;
+  var explainTimer = null;
+
+  function closeExplain() {
+    var pop = $('explainPop');
+    if (pop) pop.hidden = true;
+    if (explainOwner) explainOwner.setAttribute('aria-expanded', 'false');
+    explainOwner = null;
+  }
+
+  function showExplain(btn) {
+    var pop = $('explainPop');
+    var key = btn && btn.getAttribute ? btn.getAttribute('data-explain') : '';
+    var item = HELP[key];
+    if (!pop || !item) return;
+    pop.innerHTML = '<h3>' + esc(item.title) + '</h3>' + item.html;
+    pop.hidden = false;
+    if (explainOwner && explainOwner !== btn) explainOwner.setAttribute('aria-expanded', 'false');
+    explainOwner = btn;
+    btn.setAttribute('aria-expanded', 'true');
+    var r = btn.getBoundingClientRect();
+    var w = pop.offsetWidth || 340, h = pop.offsetHeight || 120;
+    var vw = window.innerWidth || document.documentElement.clientWidth;
+    var vh = window.innerHeight || document.documentElement.clientHeight;
+    var x = r.left;
+    if (x + w > vw - 8) x = vw - w - 8;
+    if (x < 8) x = 8;
+    var y = r.bottom + 6;
+    if (y + h > vh - 8) y = r.top - h - 6;
+    if (y < 8) y = 8;
+    pop.style.left = Math.round(x) + 'px';
+    pop.style.top = Math.round(y) + 'px';
+  }
+
+  function wireExplainers() {
+    var btns = document.querySelectorAll('.qmark');
+    Array.prototype.forEach.call(btns, function (btn) {
+      btn.addEventListener('mouseenter', function () { clearTimeout(explainTimer); showExplain(btn); });
+      btn.addEventListener('mouseleave', function () { explainTimer = setTimeout(closeExplain, 180); });
+      btn.addEventListener('focus', function () { showExplain(btn); });
+      btn.addEventListener('blur', function () { explainTimer = setTimeout(closeExplain, 120); });
+      btn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        if (explainOwner === btn && !$('explainPop').hidden) closeExplain(); else showExplain(btn);
+      });
+    });
+    var pop = $('explainPop');
+    if (pop) {
+      pop.addEventListener('mouseenter', function () { clearTimeout(explainTimer); });
+      pop.addEventListener('mouseleave', function () { explainTimer = setTimeout(closeExplain, 180); });
+    }
+    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') closeExplain(); });
+    document.addEventListener('click', function (ev) {
+      if (!pop || pop.hidden) return;
+      if (pop.contains(ev.target)) return;
+      closeExplain();
+    });
+    window.addEventListener('scroll', function () { if (explainOwner) closeExplain(); }, true);
+  }
+
   function bindEvents() {
     if (state.eventsBound) return;
     state.eventsBound = true;
@@ -1471,6 +1616,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
         fr.readAsText(f);
       });
     }
+    wireExplainers();
   }
 
   // ============================================================== animation ==
