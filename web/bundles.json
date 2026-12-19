@@ -1,0 +1,8 @@
+{
+  "default": "bundle.json",
+  "bundles": [
+    {"file": "bundle.json", "label": "mods.ver.ooo · simcluster (live)"},
+    {"file": "demo_cliques.json", "label": "Demo · 3-clique + 4-bridge benchmark"},
+    {"file": "demo_synthetic.json", "label": "Demo · synthetic simcluster (229 + bath)"}
+  ]
+}

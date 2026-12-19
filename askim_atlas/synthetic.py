@@ -270,3 +270,60 @@ def build_simcluster_poc_synthetic(n_vis=229, n_shell=308, n_outer=600,
         "node_communities": node_comm,
         "meta": meta,
     }
+
+
+# ---------------------------------------------------------------------------
+# 3-clique + 4-bridge benchmark as a dataset dict (web/demo_cliques.json)
+# ---------------------------------------------------------------------------
+def build_clique_bridge_dataset(n_cliques=3, clique_size=8, n_bridges=4,
+                                w_in=1.0, w_bridge=0.08):
+    """Dataset dict for ``analyze_dataset`` from the clique-bridge benchmark.
+
+    ``A_VV`` keeps the benchmark's weighted couplings (``w_in`` inside cliques,
+    ``w_bridge`` on bridge edges) so the quenched coupling recovers the same
+    multi-domain + frustrated-bridge structure as the invariant benchmark.
+    """
+    bench = build_clique_bridge_benchmark(n_cliques=n_cliques, clique_size=clique_size,
+                                          n_bridges=n_bridges, w_in=w_in, w_bridge=w_bridge)
+    J_raw = np.asarray(bench["J_raw"], dtype=np.float64)
+    n = J_raw.shape[0]
+    A_VV = np.array(J_raw, copy=True)
+    np.fill_diagonal(A_VV, 0.0)
+
+    visible_dids = []
+    visible_handles = []
+    for c in range(n_cliques):
+        for k in range(clique_size):
+            visible_dids.append(f"did:plc:clique{c:02d}node{k:02d}")
+            visible_handles.append(f"clique{c}-node{k}.demo")
+    for b in range(n_bridges):
+        visible_dids.append(f"did:plc:bridge{b:02d}")
+        visible_handles.append(f"bridge{b}.demo")
+
+    meta = {
+        "mode": "demo",
+        "dataset": "clique_bridge_benchmark",
+        "visible_labels": ["clique"],
+        "shell_labels": [],
+        "hours": 0,
+        "synthetic": True,
+        "n_cliques": int(n_cliques),
+        "clique_size": int(clique_size),
+        "n_bridges": int(n_bridges),
+        "w_in": float(w_in),
+        "w_bridge": float(w_bridge),
+    }
+    return {
+        "A_VV": A_VV,
+        "W_int": np.zeros_like(A_VV),
+        "A_VH": np.zeros((n, 0), dtype=np.float64),
+        "bath_is_shell": np.zeros(0, dtype=bool),
+        "S_v": None,
+        "visible_dids": visible_dids,
+        "bath_dids": [],
+        "visible_handles": visible_handles,
+        "bath_handles": [],
+        "actor_texts": [""] * n,
+        "focal_index": -1,
+        "meta": meta,
+    }

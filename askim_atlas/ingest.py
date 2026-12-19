@@ -96,6 +96,95 @@ def _post_ts(post):
     return ts
 
 
+def _quoted_uri_from_embed(embed):
+    """Quoted record URI from a post embed (``record`` / ``recordWithMedia``)."""
+    if not isinstance(embed, dict):
+        return None
+    rec = embed.get("record")
+    if not isinstance(rec, dict):
+        return None
+    uri = rec.get("uri")
+    if isinstance(uri, str):
+        return uri
+    inner = rec.get("record")
+    if isinstance(inner, dict):
+        uri = inner.get("uri")
+        if isinstance(uri, str):
+            return uri
+    return None
+
+
+def _mention_dids_from_record(record):
+    """DIDs mentioned through ``app.bsky.richtext.facet#mention`` facets."""
+    out = []
+    facets = record.get("facets") if isinstance(record, dict) else None
+    if not isinstance(facets, list):
+        return out
+    for facet in facets:
+        if not isinstance(facet, dict):
+            continue
+        feats = facet.get("features")
+        if not isinstance(feats, list):
+            continue
+        for feat in feats:
+            if not isinstance(feat, dict):
+                continue
+            if str(feat.get("$type", "")).endswith("#mention"):
+                did = feat.get("did")
+                if isinstance(did, str) and did:
+                    out.append(did)
+    return out
+
+
+def _extract_feed_interactions(visible_dids, idx_v, posts_by_author, W_int):
+    """Intra-V replies / quotes / mentions / reposts straight from getAuthorFeed.
+
+    Each visible actor's own feed already contains their record, so these four
+    interaction types need no Constellation backlink round-trips.
+
+    Row-receiver / column-driver: ``W_int[i, j]`` counts interactions of
+    visible actor ``i`` with content authored by ``j`` (i responding to j).
+    """
+    for i, did in enumerate(visible_dids):
+        for post in posts_by_author.get(did) or []:
+            if not isinstance(post, dict):
+                continue
+            rec = post.get("record") or {}
+
+            # Feed items carrying a reasonRepost are the *original* post object
+            # plus a repost reason: the reposting actor is i, the target is the
+            # original author (do not attribute the original's text to i).
+            reason = post.get("_feed_reason")
+            if isinstance(reason, dict) and str(reason.get("$type", "")).endswith("reasonRepost"):
+                author = post.get("author") or {}
+                target_did = author.get("did") if isinstance(author, dict) else None
+                j = idx_v.get(target_did) if isinstance(target_did, str) else None
+                if j is not None and j != i:
+                    W_int[i, j] += INTERACTION_WEIGHTS["repost"]
+                continue
+
+            # replies: record.reply.parent.uri -> parent author DID
+            reply = rec.get("reply")
+            parent = reply.get("parent") if isinstance(reply, dict) else None
+            parent_uri = parent.get("uri") if isinstance(parent, dict) else None
+            pdid = _did_from_at_uri(parent_uri)
+            j = idx_v.get(pdid) if pdid else None
+            if j is not None and j != i:
+                W_int[i, j] += INTERACTION_WEIGHTS["reply"]
+
+            # quotes: record.embed -> quoted record URI -> author DID
+            qdid = _did_from_at_uri(_quoted_uri_from_embed(rec.get("embed")))
+            j = idx_v.get(qdid) if qdid else None
+            if j is not None and j != i:
+                W_int[i, j] += INTERACTION_WEIGHTS["quote"]
+
+            # mentions: record.facets #mention did
+            for mdid in _mention_dids_from_record(rec):
+                j = idx_v.get(mdid)
+                if j is not None and j != i:
+                    W_int[i, j] += INTERACTION_WEIGHTS["mention"]
+
+
 # ---------------------------------------------------------------------------
 # HTTP client
 # ---------------------------------------------------------------------------
@@ -347,7 +436,14 @@ def get_author_feed(did, client, limit_posts=30, t_start=None, t_end=None):
         items = data.get("feed") or []
         stop = False
         for item in items:
-            post = item.get("post", item) if isinstance(item, dict) else item
+            if isinstance(item, dict) and "post" in item:
+                post = item["post"]
+                reason = item.get("reason")
+                if isinstance(reason, dict):
+                    # remember repost reasons so feed records can be read directly
+                    post["_feed_reason"] = reason
+            else:
+                post = item
             ts = _post_ts(post)
             if ts is not None and t_start is not None and ts < t_start:
                 stop = True
@@ -443,7 +539,7 @@ def fetch_labeler_labels(endpoint, labeler_did, client):
 # ---------------------------------------------------------------------------
 def _assemble_dataset(visible_dids, bath_dids, bath_is_shell, client, constellation, *,
                       hours=0, focal_index=-1, meta=None, follows_map=None,
-                      posts_map=None, now=None):
+                      posts_map=None, now=None, include_likes=True):
     n_v = len(visible_dids)
     n_h = len(bath_dids)
     idx_v = {d: i for i, d in enumerate(visible_dids)}
@@ -514,27 +610,39 @@ def _assemble_dataset(visible_dids, bath_dids, bath_is_shell, client, constellat
             bio = str((prof.get(did, {}) or {}).get("description") or "")
             actor_texts[j] = (bio + " " + " ".join(texts))[:2000]
 
-        for j, did in enumerate(visible_dids):
-            for post in posts_by_author[did]:
-                uri = post.get("uri")
-                if not uri:
-                    continue
-                for src_name in ("reply", "quote", "repost", "like"):
-                    source = CONSTELLATION_SOURCES[src_name]
-                    recs = constellation.get_backlinks(
-                        subject=uri, source=source, dids=visible_dids, since_ts=t_start)
+        # Fast path: replies / quotes / mentions / reposts are all visible in
+        # each actor's own getAuthorFeed records -> no Constellation round-trips.
+        _extract_feed_interactions(visible_dids, idx_v, posts_by_author, W_int)
+
+        # Remaining Constellation query: likes only (opt-out via include_likes).
+        # getAuthorFeed posts carry likeCount: skip posts with 0 likes, and omit
+        # the 25-DID chunked did filter whenever the post interaction count fits
+        # one unfiltered page (<= 100, or total like count across posts <= 100),
+        # filtering rec.did in v_set client-side instead.
+        if include_likes:
+            like_source = CONSTELLATION_SOURCES["like"]
+            total_likes = 0
+            for did in visible_dids:
+                for post in posts_by_author.get(did) or []:
+                    total_likes += int(post.get("likeCount") or 0)
+            v_set = set(visible_dids)
+            for j, did in enumerate(visible_dids):
+                for post in posts_by_author.get(did) or []:
+                    uri = post.get("uri")
+                    like_count = int(post.get("likeCount") or 0)
+                    if not uri or like_count == 0:
+                        continue
+                    if like_count <= 100 or total_likes <= 100:
+                        recs = constellation.get_backlinks(
+                            subject=uri, source=like_source, dids=None, since_ts=t_start)
+                        recs = [r for r in recs if r.get("did") in v_set]
+                    else:
+                        recs = constellation.get_backlinks(
+                            subject=uri, source=like_source, dids=visible_dids, since_ts=t_start)
                     for r in recs:
                         i = idx_v.get(r.get("did"))
                         if i is not None and i != j:
-                            W_int[i, j] += INTERACTION_WEIGHTS[src_name]
-            # mentions target the account DID, not a post URI
-            recs = constellation.get_backlinks(
-                subject=did, source=CONSTELLATION_SOURCES["mention"],
-                dids=visible_dids, since_ts=t_start)
-            for r in recs:
-                i = idx_v.get(r.get("did"))
-                if i is not None and i != j:
-                    W_int[i, j] += INTERACTION_WEIGHTS["mention"]
+                            W_int[i, j] += INTERACTION_WEIGHTS["like"]
 
         np.fill_diagonal(W_int, 0.0)
 
@@ -641,7 +749,12 @@ def ingest_ego(handle, max_visible=240, hours=168, min_bath_shared=3,
             uri = post.get("uri")
             if not uri:
                 continue
-            for src_name in ("reply", "quote", "repost", "mention"):
+            for src_name, count_key in (("reply", "replyCount"), ("quote", "quoteCount"),
+                                        ("repost", "repostCount"), ("mention", None)):
+                if count_key is not None:
+                    cnt = post.get(count_key)
+                    if cnt is not None and int(cnt) == 0:
+                        continue
                 recs = constellation.get_backlinks(
                     subject=uri, source=CONSTELLATION_SOURCES[src_name],
                     dids=None, since_ts=t_start)

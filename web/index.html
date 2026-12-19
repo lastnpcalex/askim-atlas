@@ -30,6 +30,7 @@ body {
   display: flex; flex-direction: column; overflow: hidden;
 }
 button, input, select { font-family: inherit; }
+[hidden] { display: none !important; }
 
 /* ---------- header ---------- */
 .top {
@@ -46,6 +47,11 @@ button, input, select { font-family: inherit; }
   background: #0a0e15; white-space: nowrap;
 }
 .chip b { color: var(--text); font-weight: 500; }
+.bundle-pick { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); flex: 0 0 auto; }
+.bundle-pick select {
+  background: var(--panel-2); color: var(--text); border: 1px solid var(--line-2);
+  border-radius: 5px; padding: 4px 8px; font-size: 12px; max-width: 300px;
+}
 
 /* ---------- 3-column layout ---------- */
 .layout {
@@ -202,6 +208,10 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
     <h1>askim-atlas</h1>
     <p>Quenched &amp; Kinetic Mean-Field Theory microscope for Bluesky / ATProto networks</p>
   </div>
+  <label id="bundlePick" class="bundle-pick" hidden>
+    <span>dataset</span>
+    <select id="bundleSelect" aria-label="Choose dataset"></select>
+  </label>
   <div id="metaChips" class="chips"></div>
 </header>
 
@@ -407,7 +417,11 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
     declutter: false,
     hover: -1,
     selected: -1,
-    mouse: { x: 0, y: 0 }
+    mouse: { x: 0, y: 0 },
+    bundleFile: null,
+    manifest: null,
+    eventsBound: false,
+    rafStarted: false
   };
   var vals = {};          // typed arrays for fast colour modes
   var radii = null;
@@ -1305,6 +1319,8 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
   }
 
   function bindEvents() {
+    if (state.eventsBound) return;
+    state.eventsBound = true;
     $('betaSlider').addEventListener('input', function () {
       setBetaIdx(parseInt(this.value, 10) || 0);
     });
@@ -1400,11 +1416,18 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
     wrap = $('canvasWrap');
     tooltip = $('tooltip');
     sparkCanvas = $('spark');
+    if (tooltip) tooltip.hidden = true;
 
     state.plane = 'field_volatility';
     state.colorMode = 'role';
     state.hover = -1;
     state.selected = -1;
+    // keep state in sync with the persistent overlay checkboxes on (re)load
+    state.bathEnabled = $('bathToggle').checked;
+    state.currents = $('currentToggle').checked;
+    state.ghosts = $('ghostToggle').checked;
+    state.edges = $('edgeToggle').checked;
+    state.declutter = $('declutterToggle').checked;
 
     buildDerived();
 
@@ -1436,12 +1459,16 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
     sparkDirty = false;
 
     state.ready = true;
-    requestAnimationFrame(frame);
+    if (!state.rafStarted) {
+      state.rafStarted = true;
+      requestAnimationFrame(frame);
+    }
 
     window.__askim = {
       state: state,
       get bundle() { return bundle; },
       get sim() { return sim; },
+      loadBundle: loadBundle,
       setPlane: setPlane,
       setColorMode: setColorMode,
       setBetaIdx: setBetaIdx,
@@ -1456,13 +1483,89 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 2p
     };
   }
 
+  // ------------------------------------------------------------ bundle I/O --
+  function fetchJson(url) {
+    return fetch(url, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status + ' for ' + url);
+      return r.json();
+    });
+  }
+
+  function tryFetchJson(url) {
+    return fetch(url, { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; });
+  }
+
+  function setBundleUrl(file) {
+    try {
+      var url = new URL(location.href);
+      var def = (state.manifest && state.manifest.default) || 'bundle.json';
+      var isDefault = (file === def || file === './' + def || file === 'bundle.json' || file === './bundle.json');
+      if (isDefault) url.searchParams.delete('bundle');
+      else url.searchParams.set('bundle', file);
+      history.replaceState(null, '', url.href);
+    } catch (e) { /* ignore */ }
+  }
+
+  function loadBundle(file) {
+    var target = file || './bundle.json';
+    return fetchJson(target).then(function (b) {
+      init(b);
+      state.bundleFile = target;
+      setBundleUrl(target);
+      var sel = $('bundleSelect');
+      if (sel) {
+        var found = false;
+        for (var i = 0; i < sel.options.length; i++) if (sel.options[i].value === target) found = true;
+        if (!found) {
+          var o = document.createElement('option');
+          o.value = target; o.textContent = target;
+          sel.appendChild(o);
+        }
+        sel.value = target;
+      }
+      var box = $('bootError');
+      if (box) box.hidden = true;
+      return b;
+    });
+  }
+
+  function setupBundlePicker(manifest, current) {
+    var pick = $('bundlePick'), sel = $('bundleSelect');
+    if (!pick || !sel) return;
+    var items = (manifest && manifest.bundles) || [];
+    sel.innerHTML = '';
+    items.forEach(function (it) {
+      var o = document.createElement('option');
+      o.value = it.file;
+      o.textContent = it.label || it.file;
+      sel.appendChild(o);
+    });
+    if (current && !items.some(function (it) { return it.file === current; })) {
+      var extra = document.createElement('option');
+      extra.value = current; extra.textContent = current;
+      sel.appendChild(extra);
+    }
+    if (current) sel.value = current;
+    sel.onchange = function () {
+      loadBundle(sel.value).catch(function (err) { showBootError(err); });
+    };
+    pick.hidden = false;
+  }
+
   function boot() {
     try {
       if (location.protocol === 'file:') throw new Error('file:// fetch is blocked by the browser');
-      fetch('bundle.json', { cache: 'no-store' })
-        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(function (b) { init(b); })
-        .catch(function (err) { showBootError(err); });
+      var params = new URLSearchParams(location.search);
+      var requested = params.get('bundle') || null;
+      tryFetchJson('./bundles.json').then(function (manifest) {
+        state.manifest = manifest;
+        var def = (manifest && manifest.default) || './bundle.json';
+        var initial = requested || def;
+        if (manifest && manifest.bundles && manifest.bundles.length > 1) setupBundlePicker(manifest, initial);
+        return loadBundle(initial);
+      }).catch(function (err) { showBootError(err); });
     } catch (err) { showBootError(err); }
   }
 

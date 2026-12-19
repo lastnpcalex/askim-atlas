@@ -21,7 +21,7 @@ from pathlib import Path
 from . import __version__
 from .export import analyze_dataset, validate_bundle, write_bundle
 from .ingest import ingest_ego, ingest_labeler, load_dataset, save_dataset
-from .synthetic import build_simcluster_poc_synthetic
+from .synthetic import build_clique_bridge_dataset, build_simcluster_poc_synthetic
 
 
 def _cmd_ingest_labeler(args):
@@ -72,6 +72,23 @@ def _cmd_demo(args):
           f"n_visible={meta['n_visible']} n_bath={meta['n_bath']} "
           f"R_endo={meta['endogenous_coherence_ratio']} "
           f"critical_betas={bundle['annealing']['critical_betas']}")
+    return 0
+
+
+def _cmd_demo_cliques(args):
+    dataset = build_clique_bridge_dataset()
+    bundle = analyze_dataset(dataset, beta=args.beta)
+    validate_bundle(bundle)
+    size = write_bundle(bundle, args.out)
+    meta = bundle["meta"]
+    roles = [0, 0, 0, 0]
+    for node in bundle["nodes"]:
+        roles[int(node["role"])] += 1
+    print(f"cliques demo bundle -> {args.out} ({size} bytes): "
+          f"n_visible={meta['n_visible']} beta={args.beta} "
+          f"critical_betas={bundle['annealing']['critical_betas']} "
+          f"n_domains_by_beta={bundle['annealing']['n_domains_by_beta']} "
+          f"roles={roles}")
     return 0
 
 
@@ -135,6 +152,12 @@ def build_parser():
     pd.add_argument("--beta", type=float, default=1.25)
     pd.add_argument("--seed", type=int, default=20261218)
     pd.set_defaults(func=_cmd_demo)
+
+    pdc = sub.add_parser("demo-cliques",
+                         help="build the 3-clique + 4-bridge benchmark bundle (web/demo_cliques.json)")
+    pdc.add_argument("--out", default="web/demo_cliques.json")
+    pdc.add_argument("--beta", type=float, default=1.25)
+    pdc.set_defaults(func=_cmd_demo_cliques)
 
     ps = sub.add_parser("serve", help="serve the static viewer directory over local HTTP")
     ps.add_argument("--dir", default="web")
