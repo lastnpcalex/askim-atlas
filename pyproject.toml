@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "askim-atlas"
+version = "0.2.0"
+description = "Quenched & Kinetic Mean-Field Theory microscope for Bluesky / ATProto social networks"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.26"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+jax = ["jax>=0.4"]
+
+[project.scripts]
+askim-atlas = "askim_atlas.cli:main"
+
+[tool.setuptools]
+packages = ["askim_atlas"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
