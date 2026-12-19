@@ -15,8 +15,8 @@ from .geometry import (helmholtz_hodge_coords, magnetic_laplacian_coords,
                        mutual_pca_baseline)
 from .mft import (ROLE_NAMES, anneal_superparamagnetic, build_annealing_seeds,
                   classify_roles, compute_susceptibility_resolvent,
-                  count_domains, endogenous_coherence_ratio, frustration_index,
-                  housekeeping_entropy, solve_gaussian_mft)
+                  count_domains, endogenous_coherence_ratio, housekeeping_entropy,
+                  solve_gaussian_mft, vector_frustration)
 
 BUNDLE_SCHEMA_VERSION = 1
 VMF_DIM = 16
@@ -33,7 +33,7 @@ def _vec(arr, nd=5):
     return [_num(v, nd) for v in np.asarray(arr, dtype=np.float64).ravel()]
 
 
-def analyze_dataset(dataset, beta=1.15):
+def analyze_dataset(dataset, beta=1.25):
     """Run the full MFT pipeline on a dataset dict and return the bundle dict."""
     A_VV = np.asarray(dataset["A_VV"], dtype=np.float64)
     n = A_VV.shape[0]
@@ -77,22 +77,32 @@ def analyze_dataset(dataset, beta=1.15):
     endo_ratio, _m_iso = endogenous_coherence_ratio(J, h_bath, beta, m_open=m_open)
     ent = housekeeping_entropy(J, m_open, a_open, c_open, beta)
 
-    g_pull = J @ m_open
-    volatility = np.sqrt(np.maximum((J * J) @ (1.0 - m_open * m_open), 0.0))
-    frustration = frustration_index(g_pull, volatility)
-    roles = classify_roles(g_pull, volatility, a_open, chi["reach_out"], frustration=frustration)
-
     # --- directed spectral geometry ------------------------------------------
     hodge = helmholtz_hodge_coords(J)
     mag = magnetic_laplacian_coords(J, q=0.15)
     pca = mutual_pca_baseline(A_VV)
 
     # --- superparamagnetic beta-annealing on S^{D-1} -------------------------
-    # A_D(kappa) ~ kappa / D for small kappa, so the vMF critical point is
-    # beta_c = D / lambda_max(J).  Scaling J by D puts beta_c at ~1 for the
-    # beta_c=1-normalised quenched coupling.
+    # On the unit sphere A_D(kappa) ~ kappa / D for small kappa, so
+    # anneal_superparamagnetic carries the spherical factor D on the coupling
+    # term: Theta = beta * (H_pin + H_bath + D * (J @ M)).  With J normalised
+    # to rho(J) = 1 this places the nucleation transition at beta ~ 1.
     U = build_annealing_seeds(A_VV, W_int, actor_texts, dim=VMF_DIM)
-    ann = anneal_superparamagnetic(J * float(VMF_DIM), U, h_bath=h_bath, dim=VMF_DIM)
+    ann = anneal_superparamagnetic(J, U, h_bath=h_bath, dim=VMF_DIM)
+
+    # --- operating-beta vector-spin state (D = 16 vMF) -----------------------
+    # Frustration / pull / volatility are evaluated on the vMF state at the
+    # operating beta.  Distinct scenes magnetise along different directions on
+    # S^{15}, so multi-scene bridges show directional cancellation even though
+    # A_VV >= 0 and W_int >= 0 (purely ferromagnetic J).
+    betas_arr = np.asarray(ann["betas"], dtype=np.float64)
+    i_beta_op = int(np.argmin(np.abs(betas_arr - float(beta))))
+    M_op = ann["magnetization_by_beta"][i_beta_op]
+    vf = vector_frustration(J, M_op)
+    g_pull = vf["g_pull"]            # ||(J M)_i||_2 vector pull norm
+    volatility = vf["volatility"]    # sigma_vec: thermal + directional variance
+    frustration = vf["frustration"]  # Phi_i on S^{15}
+    roles = classify_roles(g_pull, volatility, a_open, chi["reach_out"], frustration=frustration)
 
     # --- circadian-detrended dynamical diff ----------------------------------
     ghost_edges, live_edges = [], []
@@ -205,6 +215,8 @@ def analyze_dataset(dataset, beta=1.15):
         "rho_T": _num(chi["rho_T"], 5),
         "cyclic_ratio": _num(hodge["cyclic_ratio"], 5),
         "n_critical_betas": len(ann["critical_betas"]),
+        "calibration_version": "0.2.1",
+        "operating_state_beta": _num(betas_arr[i_beta_op], 3),
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "source": meta_in,
     }

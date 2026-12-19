@@ -28,8 +28,8 @@ from askim_atlas.ingest import (CONSTELLATION_SOURCES, ConstellationClient,
 from askim_atlas.mft import (anneal_superparamagnetic, bessel_ratio_vmf,
                              build_annealing_seeds,
                              compute_susceptibility_resolvent, count_domains,
-                             frustration_from_vector_magnetization,
-                             housekeeping_entropy, solve_gaussian_mft)
+                             housekeeping_entropy, solve_gaussian_mft,
+                             vector_frustration)
 
 
 # ---------------------------------------------------------------------------
@@ -229,11 +229,18 @@ def test_vmf_bessel_ratio_limits_and_superparamagnetic_nucleation():
     i_24 = int(np.where(np.isclose(betas, 2.4))[0][0])
     assert nd[i_24] == 1
 
-    # Bridge nodes are frustrated (competing pulls) relative to clique cores.
-    a_mid = anneal_superparamagnetic(J, U, betas=np.array([1.2]), dim=16)
-    fr, _g, _vol = frustration_from_vector_magnetization(J, a_mid["final_magnetization"])
+    # v0.2.1: vector-spin frustration on the purely ferromagnetic benchmark
+    # (J >= 0).  On S^{15} the cliques magnetise along orthogonal directions,
+    # so bridge nodes show multi-scene frustration while cores stay aligned.
+    assert np.all(J >= 0.0)
     cores = [i for clique in bench["cliques"] for i in clique]
-    assert float(np.min(fr[bench["bridges"]])) > float(np.max(fr[cores]))
+    bridges = bench["bridges"]
+    i_op = int(np.argmin(np.abs(betas - 1.25)))   # operating-beta vMF state
+    vf = vector_frustration(J, ann["magnetization_by_beta"][i_op])
+    fr = vf["frustration"]
+    assert float(np.max(fr[cores])) < 0.50
+    assert float(np.min(fr[bridges])) >= 0.60
+    assert float(np.min(fr[bridges])) > float(np.max(fr[cores]))
 
 
 # ---------------------------------------------------------------------------

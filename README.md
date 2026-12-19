@@ -58,7 +58,7 @@ askim-atlas ingest-labeler \
 
 askim-atlas analyze \
   --dataset data/ver_simcluster.npz \
-  --beta 1.15 \
+  --beta 1.25 \
   --out web/bundle.json
 ```
 
@@ -73,7 +73,7 @@ askim-atlas ingest-ego \
 
 askim-atlas analyze \
   --dataset data/alice_ego.npz \
-  --beta 1.15 \
+  --beta 1.25 \
   --out web/bundle.json
 ```
 

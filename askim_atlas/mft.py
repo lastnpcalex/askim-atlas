@@ -413,7 +413,15 @@ def anneal_superparamagnetic(J, U, h_bath=None, betas=None, dim=16, mix=0.6,
                              pin_strength=0.03):
     """Deterministic S^{D-1} superparamagnetic beta-annealing.
 
-    Theta_i = beta_m * (H_pin_i + H_bath_i + (J M)_i),   M_i = A_D(|Theta_i|) Theta_hat_i
+    On the unit sphere S^{D-1} the small-kappa vMF response is A_D(k) ~ k / D,
+    so the coupling enters the vMF field with the spherical factor D:
+
+        Theta_i = beta_m * (H_pin_i + H_bath_i + D (J M)_i),
+        M_i     = A_D(|Theta_i|) Theta_hat_i
+
+    With J normalised to rho(J) = 1 (``couplings.build_quenched_couplings``)
+    this places the nucleation transition at beta ~ 1.  Also returns the
+    state trajectory ``magnetization_by_beta`` (one (N, dim) array per beta).
     """
     J = np.asarray(J, dtype=np.float64)
     U = np.asarray(U, dtype=np.float64)
@@ -439,9 +447,10 @@ def anneal_superparamagnetic(J, U, h_bath=None, betas=None, dim=16, mix=0.6,
     order_Q = []
     q_by_beta = []
     domains_by_beta = []
+    magnetization_by_beta = []
     for beta in betas:
         for _ in range(int(n_steps)):
-            theta = beta * (H_pin + H_bath + J @ M)
+            theta = beta * (H_pin + H_bath + float(dim) * (J @ M))
             kappa = np.linalg.norm(theta, axis=1)
             amp = np.where(kappa > 0.0, vmf_response(kappa, dim) / np.maximum(kappa, 1e-300), 0.0)
             m_hat = theta * amp[:, None]
@@ -450,6 +459,7 @@ def anneal_superparamagnetic(J, U, h_bath=None, betas=None, dim=16, mix=0.6,
         q = np.minimum(q, 1.0)
         order_Q.append(float(np.mean(q * q)))
         q_by_beta.append(q.copy())
+        magnetization_by_beta.append(M.copy())
         domains_by_beta.append(extract_domains(M, q, J, q_min=q_min, cos_thresh=cos_thresh))
 
     order_Q = np.asarray(order_Q, dtype=np.float64)
@@ -466,17 +476,49 @@ def anneal_superparamagnetic(J, U, h_bath=None, betas=None, dim=16, mix=0.6,
         "critical_betas": critical_betas,
         "domains_by_beta": domains_by_beta,
         "q_by_beta": np.asarray(q_by_beta),
+        "magnetization_by_beta": magnetization_by_beta,
         "final_magnetization": M,
         "final_q": np.linalg.norm(M, axis=1),
     }
 
 
-def frustration_from_vector_magnetization(J, M):
-    """Vector version of the frustration index using vMF magnetisations M."""
+def vector_frustration(J, M):
+    """Vector-spin multi-scene frustration from a vMF magnetization state M (N, D).
+
+    With ``q_j = ||M_j||_2``, actual vector pull ``G_i = (J M)_i`` and the
+    aligned pull ``Gmax_i = (J q)_i`` (what the pull would be if every
+    neighbour pointed the same way):
+
+        sigma_vec_i = sqrt( sum_j J_ij^2 (1 - q_j^2)
+                            + max(Gmax_i^2 - ||G_i||_2^2, 0) )
+        Phi_i       = sigma_vec_i / (||G_i||_2 + sigma_vec_i + 1e-6)
+
+    The first variance term is thermal fluctuation; the second is directional
+    (multi-scene) cancellation, which appears even for purely ferromagnetic
+    ``J_ij >= 0`` graphs once distinct scenes magnetise along orthogonal
+    directions on S^{D-1} (D = 16).
+    """
     J = np.asarray(J, dtype=np.float64)
     M = np.asarray(M, dtype=np.float64)
+    q2 = np.sum(M * M, axis=1)
+    q = np.sqrt(np.maximum(q2, 0.0))
     g_vec = J @ M
     g_pull = np.linalg.norm(g_vec, axis=1)
-    q2 = np.sum(M * M, axis=1)
-    volatility = np.sqrt(np.maximum((J * J) @ np.maximum(1.0 - q2, 0.0), 0.0))
-    return frustration_index(g_pull, volatility), g_pull, volatility
+    g_aligned = J @ q
+    sigma_vec = np.sqrt(np.maximum(
+        (J * J) @ np.maximum(1.0 - q2, 0.0)
+        + np.maximum(g_aligned ** 2 - g_pull ** 2, 0.0), 0.0))
+    frustration = sigma_vec / (g_pull + sigma_vec + 1e-6)
+    return {
+        "q": q,
+        "g_pull": g_pull,
+        "g_aligned": g_aligned,
+        "volatility": sigma_vec,
+        "frustration": frustration,
+    }
+
+
+def frustration_from_vector_magnetization(J, M):
+    """Tuple form of :func:`vector_frustration`: (frustration, g_pull, sigma_vec)."""
+    vf = vector_frustration(J, M)
+    return vf["frustration"], vf["g_pull"], vf["volatility"]

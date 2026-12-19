@@ -35,7 +35,12 @@ def build_quenched_couplings(A_VV, W_int=None, alpha_follow=1.0, alpha_int=0.6, 
     J_sym = 0.5 * (J_hat + J_hat.T)
     lam_sym = float(np.linalg.eigvalsh(J_sym)[-1])
     rho = float(np.max(np.abs(np.linalg.eigvals(J_hat))))
-    lam_ref = max(rho, lam_sym, 1e-6)
+    # Recurrent beta_c = 1 anchor: normalise by the spectral radius rho of the
+    # directed matrix so strongly asymmetric graphs keep rho(J_quench) = 1.0
+    # (dividing by a larger lam_sym would push rho below 1 and shift the
+    # isolated-core bifurcation above the operating beta).  Pure feed-forward
+    # DAGs (rho = 0) stay bounded through the 0.25 * lam_sym guard.
+    lam_ref = max(rho, 0.25 * lam_sym, 1e-6)
     J_quench = J_hat / lam_ref
     return {
         "J": J_quench,

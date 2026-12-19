@@ -31,10 +31,19 @@ def test_quenched_couplings_normalised_to_beta_c_one():
     assert np.all(np.diag(J) == 0.0)
     assert np.all(J >= 0.0)
 
+    # v0.2.1: recurrent networks anchor the spectral radius at rho(J_quench) = 1
+    # through lam_ref = max(rho, 0.25 * lam_sym, 1e-6).
     rho = float(np.max(np.abs(np.linalg.eigvals(J))))
-    lam_sym = float(np.linalg.eigvalsh(0.5 * (J + J.T))[-1])
-    assert abs(max(rho, lam_sym) - 1.0) < 1e-9
-    assert q["lam_ref"] > 0.0
+    assert abs(rho - 1.0) < 1e-9
+    assert abs(q["lam_ref"] - max(q["rho"], 0.25 * q["lam_sym"], 1e-6)) < 1e-12
+
+    # A pure feed-forward DAG (rho = 0) stays bounded via the 0.25 * lam_sym guard.
+    dag = np.zeros((4, 4))
+    dag[0, 1] = dag[1, 2] = dag[2, 3] = 1.0
+    qd = build_quenched_couplings(dag, np.zeros((4, 4)))
+    assert qd["rho"] == 0.0
+    assert abs(qd["lam_ref"] - 0.25 * qd["lam_sym"]) < 1e-12
+    assert np.all(np.isfinite(qd["J"]))
 
 
 def test_bath_fields_handle_empty_bath():
@@ -85,7 +94,7 @@ def test_dataset_roundtrip_and_small_bundle_schema(tmp_path):
     assert ds2["visible_dids"] == list(ds["visible_dids"])
     assert ds2["meta"]["mode"] == "labeler"
 
-    bundle = analyze_dataset(ds2, beta=1.15)
+    bundle = analyze_dataset(ds2, beta=1.25)
     validate_bundle(bundle)
 
     for k in REQUIRED_KEYS:

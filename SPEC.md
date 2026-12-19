@@ -201,3 +201,37 @@ All 8 tests MUST pass without loosening tolerances:
 6. `test_vmf_bessel_ratio_limits_and_superparamagnetic_nucleation`: `D=1` matches `tanh` (`rtol=1e-5`), `D=3` matches Langevin `1/tanh(k)-1/k` (`rtol=1e-5`), `kappa=0` returns `0.0` (no `NaN`); planted 3-clique + 4-bridge benchmark yields 0 domains at $\beta=0.10$, 3 domains at intermediate $\beta \in [0.9, 1.4]$, and 1 merged domain at $\beta=2.4$ while bridge nodes score higher frustration than clique cores.
 7. `test_circadian_detrending_rejects_spurious_synchrony`: 20 uncoupled spins driven purely by shared sinusoidal wave $h_0(t) = 1.2\sin(2\pi t/48)$ over $T=500$ bins yields `max(abs(J_dyn_raw)) < 0.15` with common-mode detrending vs. `> 0.40` without it.
 8. `test_offline_atproto_labeler_tid_and_ego_partition`: Mocked HTTP tests for `decode_tid_timestamp`, labeler chronological negation/expiration replay (`simcluster` vs. `simfriends` vs. outer bath), Constellation 25-DID chunking, and Ego `focal_index == 0` + 2-hop bath induction.
+
+---
+
+## v0.2.1 Calibration Notes
+
+Three calibration fixes surfaced while implementing v0.2 against the synthetic benchmark and the 229-node `simcluster` demo. They supersede the corresponding v0.2 formulas above.
+
+### 1. Spherical $1/D$ susceptibility factor in $S^{D-1}$ vMF annealing (§4.4)
+
+On the unit sphere $S^{D-1}$ the small-$\kappa$ vMF response has slope $\mathcal{A}_D'(0) = 1/D$ (while `couplings.build_quenched_couplings` normalises $J$ to $\rho(J)=1$ for the $D=1$ Ising case). `mft.anneal_superparamagnetic` therefore carries the spherical factor `dim` on the coupling term:
+
+$$\boldsymbol{\Theta}_i = \beta_m \big(\mathbf{H}^{\text{pin}}_i + \mathbf{H}^{\text{bath}}_i + D \, (\mathbf{J}\mathbf{M})_i\big), \qquad D = 16.$$
+
+With this factor the nucleation transition sits at $\beta \approx 1$ for the standard $\rho(J)=1$ quenched coupling. `synthetic.build_clique_bridge_benchmark` reverts to the same $\lambda_{\max}(J)=1$ normalisation (defaults `clique_size=8, w_bridge=0.08`), giving 0 domains at $\beta=0.10$, 3 domains across $\beta \in [1.1, 1.7]$ (includes the $[0.9, 1.4]$ window) and 1 merged domain at $\beta=2.4$. `anneal_superparamagnetic` also returns `magnetization_by_beta` (one $(N, D)$ state per sweep $\beta$).
+
+### 2. Operating-$\beta$ vector-spin frustration (§4.3)
+
+Real ATProto couplings are non-negative ($A_{VV} \ge 0$, $W_{\text{int}} \ge 0 \Rightarrow J_{ij} \ge 0$), so the scalar Ising pull $g_i = \sum_j J_{ij} m_j$ cannot cancel across communities. The exported `g_pull` / `volatility` / `frustration` are therefore evaluated on the $D = 16$ vMF state $\mathbf{M}$ at the operating $\beta$ (the sweep grid point nearest `beta`, stored as `meta.operating_state_beta`), via `mft.vector_frustration`:
+
+$$q_j = \|\mathbf{M}_j\|_2,\qquad \mathbf{G}_i = (\mathbf{J}\mathbf{M})_i,\qquad G^{\max}_i = (\mathbf{J}\mathbf{q})_i,$$
+
+$$\sigma_i^{\text{vec}} = \sqrt{\sum_j J_{ij}^2 (1 - q_j^2) + \max\!\big((G^{\max}_i)^2 - \|\mathbf{G}_i\|_2^2,\, 0\big)},\qquad \Phi_i = \frac{\sigma_i^{\text{vec}}}{\|\mathbf{G}_i\|_2 + \sigma_i^{\text{vec}} + 10^{-6}}.$$
+
+The first term is thermal fluctuation variance; the second is directional (multi-scene) cancellation. The role taxonomy (§4.3) is unchanged and runs on these vector fields. On the purely ferromagnetic 3-clique + 4-bridge benchmark at the operating-$\beta$ state, bridge nodes score $\Phi \ge 0.60$ (Frustrated Broker) while clique cores stay $< 0.50$ (asserted in test 6). Node `g_pull`/`g_abs` are now $\|\mathbf{G}_i\|_2 \ge 0$.
+
+### 3. Recurrent $\beta_c = 1$ anchor and operating $\beta$ (§3.1, §6.1)
+
+`build_quenched_couplings` now sets
+
+$$\lambda_{\text{ref}} = \max\!\big(\rho(\hat{\mathbf{J}}),\, 0.25\,\lambda_{\max}(\hat{\mathbf{J}}^+),\, 10^{-6}\big),$$
+
+so strongly asymmetric graphs with feedback loops keep $\rho(J_{\text{quench}}) = 1.0$ (the v0.2 `lam_sym` denominator pushed $\rho$ below 1 and made isolated cores look subcritical). Pure feed-forward DAGs ($\rho = 0$) stay bounded by the $0.25\lambda_{\text{sym}}$ guard. The default operating `--beta` for `analyze`, `demo` and `analyze_dataset` moves from $1.15$ to $1.25$.
+
+Bundle additions: `meta.calibration_version = "0.2.1"` and `meta.operating_state_beta`. Package version: `0.2.1`.

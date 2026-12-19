@@ -126,13 +126,13 @@ def build_parser():
 
     pa = sub.add_parser("analyze", help="analyze a dataset .npz into a static web bundle")
     pa.add_argument("--dataset", required=True)
-    pa.add_argument("--beta", type=float, default=1.15)
+    pa.add_argument("--beta", type=float, default=1.25)
     pa.add_argument("--out", required=True, help="output bundle.json path")
     pa.set_defaults(func=_cmd_analyze)
 
     pd = sub.add_parser("demo", help="build the offline synthetic simcluster demo bundle")
     pd.add_argument("--out", default="web/bundle.json")
-    pd.add_argument("--beta", type=float, default=1.15)
+    pd.add_argument("--beta", type=float, default=1.25)
     pd.add_argument("--seed", type=int, default=20261218)
     pd.set_defaults(func=_cmd_demo)
 

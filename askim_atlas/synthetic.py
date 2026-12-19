@@ -56,16 +56,16 @@ def build_three_cycle():
 # ---------------------------------------------------------------------------
 # 3-clique + 4-bridge superparamagnetic benchmark
 # ---------------------------------------------------------------------------
-def build_clique_bridge_benchmark(n_cliques=3, clique_size=5, n_bridges=4,
-                                   w_in=1.0, w_bridge=0.1, vmf_dim=16):
+def build_clique_bridge_benchmark(n_cliques=3, clique_size=8, n_bridges=4,
+                                   w_in=1.0, w_bridge=0.08):
     """Planted 3-clique + 4-bridge benchmark for vMF superparamagnetic annealing.
 
     Three disjoint cliques (uniform internal coupling ``w_in``) plus ``n_bridges``
     bridge nodes that connect to two or more cliques with coupling ``w_bridge``.
-    Returns the symmetric coupling ``J`` already calibrated for the S^{D-1}
-    annealing scale used in the tests (``lambda_max(J) = vmf_dim`` so the
-    vMF nucleation transition sits at ``beta_c = D / lambda_max(J) = 1``),
-    the binary adjacency ``A_VV`` and the clique / bridge index lists.
+    Returns the symmetric coupling ``J`` normalised to ``lambda_max(J) = 1``
+    (the same beta_c = 1 convention as ``couplings.build_quenched_couplings``;
+    ``mft.anneal_superparamagnetic`` supplies the spherical factor D = 16
+    internally), the binary adjacency ``A_VV`` and the clique / bridge lists.
     """
     n_clq = n_cliques * clique_size
     n = n_clq + n_bridges
@@ -97,13 +97,13 @@ def build_clique_bridge_benchmark(n_cliques=3, clique_size=5, n_bridges=4,
     A = (J > 0).astype(np.float64)
     np.fill_diagonal(A, 0.0)
 
-    # Calibrate the S^{D-1} (D = vmf_dim) annealing scale: the small-kappa vMF
-    # response is A_D(k) ~ k / D, so the magnetisation fixed point becomes
-    # unstable at beta_c = D / lambda_max(J).  Normalising lambda_max(J) to
-    # vmf_dim places the superparamagnetic nucleation transition at beta ~ 1.
+    # Normalise the symmetric coupling to lambda_max(J) = 1: the beta_c = 1
+    # convention shared with couplings.build_quenched_couplings.  The S^{D-1}
+    # small-kappa factor (A_D(k) ~ k / D) lives inside
+    # mft.anneal_superparamagnetic, which multiplies the coupling term by dim.
     J_raw = J.copy()
     lam_max = float(np.linalg.eigvalsh(J)[-1]) if n > 1 else 0.0
-    scale = float(vmf_dim) / lam_max if lam_max > 1e-12 else 1.0
+    scale = 1.0 / lam_max if lam_max > 1e-12 else 1.0
     J = J_raw * scale
 
     return {
